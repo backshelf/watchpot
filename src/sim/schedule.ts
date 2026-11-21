@@ -124,6 +124,19 @@ export function activeSchedule(lookEverySec = 10, presses = 0): FixedSchedule {
   return fixedSchedule(0, 24, lookEverySec / 60, presses);
 }
 
+/**
+ * A schedule built from a `HumanPersona`: active play at `lookEverySec` (default 4s) with an optional overnight
+ * sleep gap (`sleepGapHours`, default 0).
+ */
+export function humanSchedule(
+  persona: { lookEverySec?: number; sleepGapHours?: number } = {},
+  presses = 0,
+): FixedSchedule {
+  const lookEverySec = persona.lookEverySec ?? 4;
+  const sleepGapHours = Math.max(0, Math.min(23, persona.sleepGapHours ?? 0));
+  return fixedSchedule(0, 24 - sleepGapHours, lookEverySec / 60, presses);
+}
+
 /** The hour the run's first morning opens at: the fixed wake hour, or the middle of the session range. */
 export const nominalWakeHour = (s: Schedule): number =>
   s.kind === "fixed" ? s.wakeHour : (s.wakeHour.min + s.wakeHour.max) / 2;

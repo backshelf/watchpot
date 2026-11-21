@@ -83,6 +83,14 @@ export declare function fixedSchedule(wakeHour: number, sleepHour: number, every
  * game and goes idle, and "a page a day" means a day of played content, not a day of waiting.
  */
 export declare function activeSchedule(lookEverySec?: number, presses?: number): FixedSchedule;
+/**
+ * A schedule built from a `HumanPersona`: active play at `lookEverySec` (default 4s) with an optional overnight
+ * sleep gap (`sleepGapHours`, default 0).
+ */
+export declare function humanSchedule(persona?: {
+    lookEverySec?: number;
+    sleepGapHours?: number;
+}, presses?: number): FixedSchedule;
 /** The hour the run's first morning opens at: the fixed wake hour, or the middle of the session range. */
 export declare const nominalWakeHour: (s: Schedule) => number;
 /**

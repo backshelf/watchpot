@@ -29,6 +29,20 @@ export function movesOf<S extends object>(game: Playable, state: S): Move<S>[] {
   return out;
 }
 
+/** How a human-like simulated player scans, buys, saves up, and sleeps. */
+export interface HumanPersona {
+  /** How often the player actively scans the screen (seconds). Default: 4 (band: 3–5). */
+  lookEverySec?: number;
+  /** Buy policy among affordable moves. Default: "roi". */
+  buyPolicy?: "roi" | "cheapest" | "newest";
+  /** Max seconds a player will save up for a visibly better attainable move before buying the next best affordable move. Default: 45. */
+  saveAheadSec?: number;
+  /** Minutes of played time without a novel event before flagging boredom/wall. Default: 8 (band: 4–10). */
+  boredomWallMin?: number;
+  /** Optional sleep/offline schedule hook (e.g. 8h offline gap per 16h played). */
+  sleepGapHours?: number;
+}
+
 /** Options for `autoPlayer`: the objective, how to read a balance by currency, and the limits of one look. */
 export interface AutoPlayerOptions<S> {
   /**
@@ -53,6 +67,10 @@ export interface AutoPlayerOptions<S> {
   quiet?: boolean;
   /** What an earlier auto-player remembered (`remember()`, kept in a snapshot): this one carries on from it. */
   memory?: AutoPlayerMemory;
+  /** Optional human-like persona tuning (policy, save-ahead, look cadence). */
+  persona?: HumanPersona;
+  /** Optional hook returning a label when a look produces a novel event, or null otherwise. */
+  novelty?: (prev: S, next: S) => string | null;
 }
 
 /**
@@ -85,6 +103,8 @@ function currencyBalance<S>(game: Playable): (state: S, currency: string) => Dec
 export interface LookResult {
   bought: number;
   free: number;
+  /** Novelty label emitted during this look, if any. */
+  novelty?: string | null;
 }
 
 /**
@@ -140,6 +160,8 @@ export function autoPlayer<S extends object>(
     worthLooks = 10,
     quiet = false,
     memory,
+    persona,
+    novelty,
   }: AutoPlayerOptions<S> = {},
 ): AutoPlayer<S> {
   const balance = given ?? currencyBalance<S>(game);
@@ -148,6 +170,7 @@ export function autoPlayer<S extends object>(
   let keptFor = memory?.keptFor ?? 0;
   /** Moves with no `worth` of their own, and whether their worked-out worth has ever been above nothing. */
   const worked = new Map<string, boolean>(memory?.worked);
+  const purchasedIds = new Set<string>();
   let warned = quiet || (memory?.warned ?? false);
 
   const warnMissing = (state: S): void => {
@@ -227,35 +250,76 @@ export function autoPlayer<S extends object>(
         keptFor = worthLooks;
       }
       keptFor -= 1;
+      const beforeState = novelty ? store.getState() : undefined;
       const refused = new Set<string>();
       const taken = new Set<string>();
       const done: LookResult = { bought: 0, free: 0 };
+      let fallbackNovelty: string | null = null;
       const total = () => done.bought + done.free;
       const take = (move: Move<S>): boolean => {
         const ok = move.apply(store as never);
         if (ok) {
           kept.clear();
+          if (!purchasedIds.has(move.id)) {
+            purchasedIds.add(move.id);
+            if (!novelty && fallbackNovelty === null) fallbackNovelty = `buy:${move.id}`;
+          }
           return true;
         }
         refused.add(move.id);
         return false;
       };
+      const policy = persona?.buyPolicy ?? "roi";
+      const saveAheadSec = persona?.saveAheadSec ?? 45;
       for (let round = true; round && total() < maxMoves; ) {
         round = false;
         // Purchases: the best affordable, re-read after each, while one is.
         while (total() < maxMoves) {
           const state: S = store.getState();
-          let best: { move: Move<S>; score: number } | null = null;
-          for (const move of movesFor(store, state)) {
-            if (isFree(move) || !move.cost || refused.has(move.id)) continue;
+          let best: { move: Move<S>; score: number; roi: number } | null = null;
+          let bestWaitRoi = 0;
+          const allMoves = movesFor(store, state);
+          const rate = persona && objective && saveAheadSec > 0 ? objective(state) : 0;
+
+          for (let i = 0; i < allMoves.length; i++) {
+            const move = allMoves[i];
+            if (!move || isFree(move) || !move.cost || refused.has(move.id)) continue;
             const held = balance(state, move.cost.currency);
-            if (held.lt(move.cost.amount)) continue;
+            if (held.lt(move.cost.amount)) {
+              if (persona && rate > 0 && saveAheadSec > 0) {
+                const costNum = move.cost.amount.toNumber();
+                const worth = worthOf(store, move, state);
+                if (worth > 0) {
+                  const roi = costNum > 0 ? worth / costNum : worth;
+                  const shortfall = move.cost.amount.sub(held).toNumber();
+                  if (shortfall / rate <= saveAheadSec && roi > bestWaitRoi) {
+                    bestWaitRoi = roi;
+                  }
+                }
+              }
+              continue;
+            }
+            const costNum = move.cost.amount.toNumber();
             const worth = worthOf(store, move, state);
             if (!(worth > 0)) continue;
-            const score = worth / move.cost.amount.div(held).toNumber();
-            if (!best || score > best.score) best = { move, score };
+            const roi = costNum > 0 ? worth / costNum : worth;
+
+            let score: number;
+            if (!persona) {
+              score = worth / move.cost.amount.div(held).toNumber();
+            } else if (policy === "cheapest") {
+              score = costNum > 0 ? 1 / costNum : Number.MAX_SAFE_INTEGER;
+            } else if (policy === "newest") {
+              const isNew = !purchasedIds.has(move.id) ? 1e12 : 0;
+              score = isNew + i * 1e6 + roi;
+            } else {
+              score = roi;
+            }
+
+            if (!best || score > best.score) best = { move, score, roi };
           }
           if (!best) break;
+          if (persona && bestWaitRoi > best.roi) break;
           if (take(best.move)) {
             done.bought++;
             round = true;
@@ -277,6 +341,11 @@ export function autoPlayer<S extends object>(
             round = true;
           }
         }
+      }
+      if (novelty && beforeState !== undefined) {
+        done.novelty = novelty(beforeState, store.getState());
+      } else if (persona && fallbackNovelty !== null) {
+        done.novelty = fallbackNovelty;
       }
       return done;
     },

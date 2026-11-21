@@ -2,6 +2,12 @@
 
 Each release is a tag `vX.Y.Z`. A breaking change names its codemod in `codemods/` (policy in `codemods/README.md`).
 
+## 1.0.0-rc.14
+
+- `autoPlayer` / `humanSchedule`: optional `HumanPersona` (`buyPolicy`, `saveAheadSec`, `lookEverySec`, `boredomWallMin`, `sleepGapHours`) and `novelty` hook.
+- `sim`: `boredomTracker` / `maxBoredom` contract helper and `resetRateTracker` (`resetsPerMin` + `formatTelemetry` / `formatFit` integration).
+- `defineOverlays`: generic tier-level rule overlays (`perTarget` and `exclusive` modes, `hasRule` selector, `goal` completion, and `resetDepth`).
+
 ## 1.0.0-rc.13
 
 - `defineRecipes` supports scaled costs, per-recipe craft limits, and a `cost` selector.

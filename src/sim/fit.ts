@@ -13,7 +13,7 @@
 
 import { D, Decimal, type DecimalSource } from "../core";
 import type { LookResult } from "./auto";
-import { fmtClock } from "./print";
+import { fmtClock, formatTelemetry } from "./print";
 import {
   type SimSnapshot,
   SNAPSHOT_FORMAT,
@@ -520,8 +520,13 @@ export function runFit<X = unknown, K extends string = string>(options: FitOptio
 const priceOf = (value: string): string => value.split(" ")[0] ?? value;
 
 /** The fit's report: a markdown table of gate, planned minute, the minute it opened (or "never"), and its value. */
-export function formatFit(result: Pick<FitResult, "gates">): string {
-  return markdownTable(
+export function formatFit(
+  result: Pick<FitResult, "gates"> & {
+    maxBoredomMin?: number;
+    resetsPerMin?: Readonly<Record<string, number>>;
+  },
+): string {
+  const table = markdownTable(
     ["gate", "planned", "opened", "price"],
     result.gates.map((g) => [
       g.key,
@@ -530,6 +535,11 @@ export function formatFit(result: Pick<FitResult, "gates">): string {
       g.value ?? "",
     ]),
   );
+  const telemetry = formatTelemetry({
+    maxBoredomMin: result.maxBoredomMin,
+    resetsPerMin: result.resetsPerMin,
+  });
+  return telemetry ? `${table}\n\n${telemetry}` : table;
 }
 
 // ------------------------------------------------------------------------------------------------ the proof

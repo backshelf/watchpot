@@ -17,6 +17,19 @@ export interface Playable {
 }
 /** Every feature's moves now, in the game's feature order. */
 export declare function movesOf<S extends object>(game: Playable, state: S): Move<S>[];
+/** How a human-like simulated player scans, buys, saves up, and sleeps. */
+export interface HumanPersona {
+    /** How often the player actively scans the screen (seconds). Default: 4 (band: 3–5). */
+    lookEverySec?: number;
+    /** Buy policy among affordable moves. Default: "roi". */
+    buyPolicy?: "roi" | "cheapest" | "newest";
+    /** Max seconds a player will save up for a visibly better attainable move before buying the next best affordable move. Default: 45. */
+    saveAheadSec?: number;
+    /** Minutes of played time without a novel event before flagging boredom/wall. Default: 8 (band: 4–10). */
+    boredomWallMin?: number;
+    /** Optional sleep/offline schedule hook (e.g. 8h offline gap per 16h played). */
+    sleepGapHours?: number;
+}
 /** Options for `autoPlayer`: the objective, how to read a balance by currency, and the limits of one look. */
 export interface AutoPlayerOptions<S> {
     /**
@@ -41,6 +54,10 @@ export interface AutoPlayerOptions<S> {
     quiet?: boolean;
     /** What an earlier auto-player remembered (`remember()`, kept in a snapshot): this one carries on from it. */
     memory?: AutoPlayerMemory;
+    /** Optional human-like persona tuning (policy, save-ahead, look cadence). */
+    persona?: HumanPersona;
+    /** Optional hook returning a label when a look produces a novel event, or null otherwise. */
+    novelty?: (prev: S, next: S) => string | null;
 }
 /**
  * What an auto-player carries between looks: the worths it worked out and keeps, how many looks they are kept for
@@ -57,6 +74,8 @@ export interface AutoPlayerMemory {
 export interface LookResult {
     bought: number;
     free: number;
+    /** Novelty label emitted during this look, if any. */
+    novelty?: string | null;
 }
 /**
  * A store whose state the auto-player reads (the game's state `S`); a move's `apply` gets it whole. `trial`, when

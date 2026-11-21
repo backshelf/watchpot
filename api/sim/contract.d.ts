@@ -20,6 +20,8 @@ export declare const check: (name: string, value: number, target: string, ok: bo
 export declare const atLeast: (name: string, value: number, min: number) => Verdict;
 /** In at or below `max`. */
 export declare const atMost: (name: string, value: number, max: number) => Verdict;
+/** Longest stretch without a novel event, in played minutes, at or below `ceilingMin`. */
+export declare const maxBoredom: (minutes: number, ceilingMin: number) => Verdict;
 /** One quantity of a row, with the name a verdict gives it. */
 export interface Metric<R> {
     readonly name: string;

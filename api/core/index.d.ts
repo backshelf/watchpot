@@ -31,6 +31,7 @@ export * from "./levels";
 export * from "./loadout";
 export * from "./market";
 export * from "./missions";
+export * from "./overlays";
 export * from "./pace";
 export * from "./persist";
 export * from "./plain";

@@ -27,3 +27,30 @@ export function shortDecimal(d: Decimal): string {
   if (d.lt(1e6)) return String(Math.floor(d.toNumber()));
   return `e${d.log10().toNumber().toFixed(1)}`;
 }
+
+/** Formats boredom and reset-rate telemetry for sim/fit summaries. */
+export function formatTelemetry({
+  maxBoredomMin,
+  spells = [],
+  resetsPerMin = {},
+  farmableThreshold = 2.0,
+}: {
+  maxBoredomMin?: number;
+  spells?: readonly { fromHour: number; toHour: number; minutes: number; endedBy: string | null }[];
+  resetsPerMin?: Readonly<Record<string, number>>;
+  farmableThreshold?: number;
+}): string {
+  const lines: string[] = [];
+  if (maxBoredomMin !== undefined) {
+    lines.push(`maxBoredomMin: ${maxBoredomMin.toFixed(1)}`);
+  }
+  for (const s of spells.slice(0, 3)) {
+    const end = s.endedBy ? ` (ended by ${s.endedBy})` : "";
+    lines.push(`  spell: ${s.fromHour.toFixed(2)}h–${s.toHour.toFixed(2)}h (${s.minutes.toFixed(1)}m)${end}`);
+  }
+  for (const [layer, rate] of Object.entries(resetsPerMin)) {
+    const flag = rate > farmableThreshold ? " [FARMABLE]" : "";
+    lines.push(`resetsPerMin[${layer}]: ${rate.toFixed(2)}${flag}`);
+  }
+  return lines.join("\n");
+}

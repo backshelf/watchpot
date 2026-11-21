@@ -61,3 +61,111 @@ export function markdownTable(heads: readonly string[], rows: readonly (readonly
   const line = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
   return [line(heads), line(heads.map(() => "---")), ...rows.map(line)].join("\n");
 }
+
+/** One dry spell between novel events, in played hours and minutes. */
+export interface BoredomSpell {
+  readonly fromHour: number;
+  readonly toHour: number;
+  readonly minutes: number;
+  readonly endedBy: string | null;
+}
+
+/** Tracks the longest stretch of played time without a novel event. */
+export interface BoredomTracker {
+  /** Records a novel event at `nowMs` (ms of play), closing the current spell. */
+  recordNovel(nowMs: number, label: string): void;
+  /** Closes the trailing spell at `nowMs` without a novel event. */
+  finish(nowMs: number): void;
+  /** Longest stretch in played minutes between novel events. */
+  maxBoredomMin(nowMs?: number): number;
+  /** All recorded dry spells, longest first. */
+  spells(nowMs?: number): readonly BoredomSpell[];
+}
+
+/** Tracks boredom spells from `startMs` (default 0). */
+export function boredomTracker(startMs = 0): BoredomTracker {
+  let lastNovelAtMs = startMs;
+  const recorded: BoredomSpell[] = [];
+  let finishedAtMs: number | null = null;
+
+  const pushSpell = (toMs: number, endedBy: string | null): void => {
+    const minutes = Math.max(0, (toMs - lastNovelAtMs) / 60_000);
+    recorded.push({
+      fromHour: (lastNovelAtMs - startMs) / 3_600_000,
+      toHour: (toMs - startMs) / 3_600_000,
+      minutes,
+      endedBy,
+    });
+  };
+
+  const allSpells = (nowMs?: number): BoredomSpell[] => {
+    const out = [...recorded];
+    if (nowMs !== undefined && finishedAtMs === null && nowMs > lastNovelAtMs) {
+      out.push({
+        fromHour: (lastNovelAtMs - startMs) / 3_600_000,
+        toHour: (nowMs - startMs) / 3_600_000,
+        minutes: Math.max(0, (nowMs - lastNovelAtMs) / 60_000),
+        endedBy: null,
+      });
+    }
+    return out.sort((a, b) => b.minutes - a.minutes);
+  };
+
+  return {
+    recordNovel(nowMs, label) {
+      pushSpell(nowMs, label);
+      lastNovelAtMs = nowMs;
+      finishedAtMs = null;
+    },
+    finish(nowMs) {
+      if (finishedAtMs === null) {
+        pushSpell(nowMs, null);
+        finishedAtMs = nowMs;
+      }
+    },
+    maxBoredomMin(nowMs) {
+      const list = allSpells(nowMs);
+      return list[0]?.minutes ?? 0;
+    },
+    spells(nowMs) {
+      return allSpells(nowMs);
+    },
+  };
+}
+
+/** Tracks prestige resets per layer key to flag farmable reset rates. */
+export interface ResetRateTracker {
+  /** Records a reset for `layer` at `nowMs`. */
+  recordReset(layer: string, nowMs: number): void;
+  /** Resets per played minute per layer up to `nowMs`. */
+  resetsPerMin(nowMs: number): Record<string, number>;
+  /** Layers whose reset rate exceeds `threshold` (default 2.0 resets/min). */
+  flagged(nowMs: number, threshold?: number): string[];
+}
+
+/** Tracks reset rates per layer from `startMs` (default 0). */
+export function resetRateTracker(startMs = 0): ResetRateTracker {
+  const counts = new Map<string, number>();
+
+  const rates = (nowMs: number): Record<string, number> => {
+    const stretchPlayedMinutes = Math.max(1 / 60, (nowMs - startMs) / 60_000);
+    const out: Record<string, number> = {};
+    for (const [layer, count] of counts) {
+      out[layer] = count / stretchPlayedMinutes;
+    }
+    return out;
+  };
+
+  return {
+    recordReset(layer) {
+      counts.set(layer, (counts.get(layer) ?? 0) + 1);
+    },
+    resetsPerMin: rates,
+    flagged(nowMs, threshold = 2.0) {
+      const r = rates(nowMs);
+      return Object.entries(r)
+        .filter(([, rate]) => rate > threshold)
+        .map(([layer]) => layer);
+    },
+  };
+}

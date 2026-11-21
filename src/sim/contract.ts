@@ -33,6 +33,10 @@ export const atLeast = (name: string, value: number, min: number): Verdict =>
 export const atMost = (name: string, value: number, max: number): Verdict =>
   check(name, value, `at most ${max}`, value <= max);
 
+/** Longest stretch without a novel event, in played minutes, at or below `ceilingMin`. */
+export const maxBoredom = (minutes: number, ceilingMin: number): Verdict =>
+  atMost("longest stretch without novelty (min)", minutes, ceilingMin);
+
 /** One quantity of a row, with the name a verdict gives it. */
 export interface Metric<R> {
   readonly name: string;

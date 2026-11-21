@@ -6,3 +6,15 @@ export declare function simArgs(argv?: readonly string[]): Map<string, string>;
 export declare function fmtClock(ms: number): string;
 /** A Decimal in a few characters: whole below a million, then `e` and one decimal of its log10; zero or less is "0". */
 export declare function shortDecimal(d: Decimal): string;
+/** Formats boredom and reset-rate telemetry for sim/fit summaries. */
+export declare function formatTelemetry({ maxBoredomMin, spells, resetsPerMin, farmableThreshold, }: {
+    maxBoredomMin?: number;
+    spells?: readonly {
+        fromHour: number;
+        toHour: number;
+        minutes: number;
+        endedBy: string | null;
+    }[];
+    resetsPerMin?: Readonly<Record<string, number>>;
+    farmableThreshold?: number;
+}): string;

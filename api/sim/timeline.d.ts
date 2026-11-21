@@ -29,3 +29,34 @@ export interface SamplerOptions<R> {
 export declare function sampler<R>({ marks, start, take, at }: SamplerOptions<R>): Sampler<R>;
 /** A markdown table: a header row, its rule, then one line per row of cells. */
 export declare function markdownTable(heads: readonly string[], rows: readonly (readonly string[])[]): string;
+/** One dry spell between novel events, in played hours and minutes. */
+export interface BoredomSpell {
+    readonly fromHour: number;
+    readonly toHour: number;
+    readonly minutes: number;
+    readonly endedBy: string | null;
+}
+/** Tracks the longest stretch of played time without a novel event. */
+export interface BoredomTracker {
+    /** Records a novel event at `nowMs` (ms of play), closing the current spell. */
+    recordNovel(nowMs: number, label: string): void;
+    /** Closes the trailing spell at `nowMs` without a novel event. */
+    finish(nowMs: number): void;
+    /** Longest stretch in played minutes between novel events. */
+    maxBoredomMin(nowMs?: number): number;
+    /** All recorded dry spells, longest first. */
+    spells(nowMs?: number): readonly BoredomSpell[];
+}
+/** Tracks boredom spells from `startMs` (default 0). */
+export declare function boredomTracker(startMs?: number): BoredomTracker;
+/** Tracks prestige resets per layer key to flag farmable reset rates. */
+export interface ResetRateTracker {
+    /** Records a reset for `layer` at `nowMs`. */
+    recordReset(layer: string, nowMs: number): void;
+    /** Resets per played minute per layer up to `nowMs`. */
+    resetsPerMin(nowMs: number): Record<string, number>;
+    /** Layers whose reset rate exceeds `threshold` (default 2.0 resets/min). */
+    flagged(nowMs: number, threshold?: number): string[];
+}
+/** Tracks reset rates per layer from `startMs` (default 0). */
+export declare function resetRateTracker(startMs?: number): ResetRateTracker;

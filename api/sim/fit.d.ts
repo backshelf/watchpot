@@ -201,7 +201,10 @@ export declare function fitHolds<K extends string = string>(snapshot: SimSnapsho
  */
 export declare function runFit<X = unknown, K extends string = string>(options: FitOptions<X, K>): FitResult<X>;
 /** The fit's report: a markdown table of gate, planned minute, the minute it opened (or "never"), and its value. */
-export declare function formatFit(result: Pick<FitResult, "gates">): string;
+export declare function formatFit(result: Pick<FitResult, "gates"> & {
+    maxBoredomMin?: number;
+    resetsPerMin?: Readonly<Record<string, number>>;
+}): string;
 /** A proof's outcome: how many stretches it replayed, and a line for each that parted from the fit's run. */
 export interface FitProof {
     stretches: number;
