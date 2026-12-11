@@ -1,6 +1,6 @@
 import { dirname, relative, resolve, sep } from "node:path";
 import type { BinaryExpression, Node, SourceFile } from "typescript/unstable/ast";
-import type { Checker, Type } from "typescript/unstable/sync";
+import type { Checker, Type } from "typescript/unstable/async";
 
 /** One comparison operator applied to two Decimals, found by {@link decimalComparisons}. */
 export interface DecimalComparison {
@@ -36,7 +36,7 @@ const OPERATORS = new Set(["<", "<=", ">", ">=", "==", "!=", "===", "!=="]);
  *
  * Type-aware: it asks TypeScript 7's checker for each operand's type and flags a comparison only when both sides can
  * be a Decimal (a `DecimalSource`, or `Decimal | null`, counts), so `n < 5` on numbers, `d === null` and `.lt()`
- * calls pass. Needs `typescript` 7 installed (it uses `typescript/unstable/sync`, which spawns the native checker).
+ * calls pass. Needs `typescript` 7 installed (it uses `typescript/unstable/async`, which spawns the native checker).
  *
  * ```ts
  * test("no Decimal is compared with an operator", async () => {
@@ -45,7 +45,7 @@ const OPERATORS = new Set(["<", "<=", ">", ">=", "==", "!=", "===", "!=="]);
  * ```
  */
 export async function decimalComparisons(options: DecimalComparisonsOptions): Promise<DecimalComparison[]> {
-  const { API } = await import("typescript/unstable/sync");
+  const { API } = await import("typescript/unstable/async");
   const { SyntaxKind, isBinaryExpression } = await import("typescript/unstable/ast");
   const tsconfig = resolve(options.tsconfig);
   const root = dirname(tsconfig);
@@ -58,12 +58,13 @@ export async function decimalComparisons(options: DecimalComparisonsOptions): Pr
 
   const api = new API({ cwd: root });
   try {
-    const project = api.updateSnapshot({ openProjects: [tsconfig] }).getProject(tsconfig);
+    const snapshot = await api.updateSnapshot({ openProjects: [tsconfig] });
+    const project = snapshot.getProject(tsconfig);
     if (!project) throw new Error(`decimalComparisons: TypeScript did not open ${tsconfig}`);
     const found: { file: SourceFile; node: BinaryExpression }[] = [];
-    for (const name of project.program.getSourceFileNames()) {
+    for (const name of await project.program.getSourceFileNames()) {
       if (!inScope(name)) continue;
-      const file = project.program.getSourceFile(name);
+      const file = await project.program.getSourceFile(name);
       if (!file) continue;
       const visit = (node: Node): void => {
         if (isBinaryExpression(node) && OPERATORS.has(operatorText(node.operatorToken.kind, SyntaxKind))) {
@@ -75,13 +76,16 @@ export async function decimalComparisons(options: DecimalComparisonsOptions): Pr
     }
     if (found.length === 0) return [];
 
-    const types = typesOf(
+    const types = await typesOf(
       project.checker,
       found.flatMap(({ node }) => [node.left, node.right]),
     );
+    const isHit = await Promise.all(
+      found.map(async (_, i) => (await canBeDecimal(types[2 * i])) && (await canBeDecimal(types[2 * i + 1]))),
+    );
     const hits: DecimalComparison[] = [];
-    found.forEach(({ file, node }, i) => {
-      if (!canBeDecimal(types[2 * i]) || !canBeDecimal(types[2 * i + 1])) return;
+    for (const [i, { file, node }] of found.entries()) {
+      if (!isHit[i]) continue;
       const at = node.operatorToken.getStart(file);
       const { line, character } = file.getLineAndCharacterOfPosition(at);
       hits.push({
@@ -91,10 +95,10 @@ export async function decimalComparisons(options: DecimalComparisonsOptions): Pr
         operator: operatorText(node.operatorToken.kind, SyntaxKind),
         text: node.getText(file),
       });
-    });
+    }
     return hits;
   } finally {
-    api.close();
+    await api.close();
   }
 }
 
@@ -105,13 +109,13 @@ export async function decimalComparisons(options: DecimalComparisonsOptions): Pr
  * that fails is alone; it is reported as unknown, which is right, since an empty tuple is never a Decimal. Drop this
  * once the fix ships.
  */
-function typesOf(checker: Checker, nodes: readonly Node[]): (Type | undefined)[] {
+async function typesOf(checker: Checker, nodes: readonly Node[]): Promise<(Type | undefined)[]> {
   try {
-    return checker.getTypeAtLocation(nodes);
+    return await checker.getTypeAtLocation(nodes);
   } catch {
     if (nodes.length <= 1) return nodes.map(() => undefined);
     const half = Math.ceil(nodes.length / 2);
-    return [...typesOf(checker, nodes.slice(0, half)), ...typesOf(checker, nodes.slice(half))];
+    return [...(await typesOf(checker, nodes.slice(0, half))), ...(await typesOf(checker, nodes.slice(half)))];
   }
 }
 
@@ -139,11 +143,15 @@ function operatorText(kind: number, syntax: typeof import("typescript/unstable/a
 }
 
 /** Whether a type is break_eternity's Decimal, or a union or intersection with it as a member. */
-function canBeDecimal(type: Type | undefined): boolean {
+async function canBeDecimal(type: Type | undefined): Promise<boolean> {
   if (!type) return false;
-  if (type.isUnionType() || type.isIntersectionType()) return (type.getTypes() ?? []).some(canBeDecimal);
+  if (type.isUnionType() || type.isIntersectionType()) {
+    const members = (await type.getTypes()) ?? [];
+    const results = await Promise.all(members.map(canBeDecimal));
+    return results.some(Boolean);
+  }
   // break_eternity.js declares the class as its default export, so the symbol's name is `default`.
-  const symbol = type.getSymbol();
+  const symbol = await type.getSymbol();
   return (
     (symbol?.name === "default" || symbol?.name === "Decimal") &&
     symbol.declarations.some((d) => d.path.includes("/break_eternity.js/"))
