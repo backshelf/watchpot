@@ -28,7 +28,7 @@ export interface DecimalComparisonsOptions {
  *
  * Type-aware: it asks TypeScript 7's checker for each operand's type and flags a comparison only when both sides can
  * be a Decimal (a `DecimalSource`, or `Decimal | null`, counts), so `n < 5` on numbers, `d === null` and `.lt()`
- * calls pass. Needs `typescript` 7 installed (it uses `typescript/unstable/sync`, which spawns the native checker).
+ * calls pass. Needs `typescript` 7 installed (it uses `typescript/unstable/async`, which spawns the native checker).
  *
  * ```ts
  * test("no Decimal is compared with an operator", async () => {
