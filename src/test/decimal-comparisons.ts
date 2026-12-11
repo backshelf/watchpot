@@ -115,7 +115,10 @@ async function typesOf(checker: Checker, nodes: readonly Node[]): Promise<(Type 
   } catch {
     if (nodes.length <= 1) return nodes.map(() => undefined);
     const half = Math.ceil(nodes.length / 2);
-    return [...(await typesOf(checker, nodes.slice(0, half))), ...(await typesOf(checker, nodes.slice(half)))];
+    return [
+      ...(await typesOf(checker, nodes.slice(0, half))),
+      ...(await typesOf(checker, nodes.slice(half))),
+    ];
   }
 }
 
